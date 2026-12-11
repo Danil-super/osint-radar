@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13']
+        mode: [offline, extended]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install optional metadata
+        if: matrix.mode == 'extended'
+        run: python -m pip install -r requirements.txt
+      - name: Verify extended dependency
+        if: matrix.mode == 'extended'
+        run: python -c "import phonenumbers; print(phonenumbers.__version__)"
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
