@@ -11,6 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from . import __version__
 from .core import InvalidNumber, make_report
+from .sources import catalog_text
 
 LOG = logging.getLogger('osint_radar')
 HELP = (f'OSINT Radar v{__version__}\n\nВведите один номер +7XXXXXXXXXX или 8XXXXXXXXXX. '
@@ -19,9 +20,7 @@ HELP = (f'OSINT Radar v{__version__}\n\nВведите один номер +7XXX
         'Номера не сохраняются приложением и не передаются сторонним поисковым сервисам. '
         'Сообщения обрабатываются Telegram; не отправляйте конфиденциальные данные.\n\n'
         '/help — справка; /sources — источники.')
-SOURCES = ('Источники:\nhttps://github.com/daviddrysdale/python-phonenumbers\n'
-           'https://opendata.digital.gov.ru/registry/numeric/downloads\n'
-           'Текущий оператор после переноса номера: источник не подключен.')
+SOURCES = catalog_text()
 
 
 def parse_allowed(raw: str) -> set[int]:
@@ -67,8 +66,28 @@ class Telegram:
         return data['result']
 
     def send(self, chat: int, text: str):
-        return self.call('sendMessage', {'chat_id': chat, 'text': text,
-                    'link_preview_options': {'is_disabled': True}, 'protect_content': True})
+        result = None
+        for part in split_message(text):
+            result = self.call('sendMessage', {'chat_id': chat, 'text': part,
+                        'link_preview_options': {'is_disabled': True}, 'protect_content': True})
+        return result
+
+
+def split_message(text: str, limit: int = 3500) -> list[str]:
+    """Bound each message conservatively in UTF-16 code units."""
+    if limit < 2:
+        raise ValueError('limit must be at least 2')
+    parts, chars, units = [], [], 0
+    for char in text:
+        size = 2 if ord(char) > 0xFFFF else 1
+        if units + size > limit:
+            parts.append(''.join(chars))
+            chars, units = [], 0
+        chars.append(char)
+        units += size
+    if chars:
+        parts.append(''.join(chars))
+    return parts
 
 
 class RateLimit:
