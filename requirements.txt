@@ -1,2 +1,2 @@
-# Optional local metadata; installed in the standard Docker image.
-phonenumbers>=8.13,<10
+# Exact version verified by the v0.2.0 extended test run; review on metadata updates.
+phonenumbers==9.0.45

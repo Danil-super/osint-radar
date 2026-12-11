@@ -28,3 +28,38 @@ jobs:
         run: python -c "import phonenumbers; print(phonenumbers.__version__)"
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate Compose without a token
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          rm .env
+      - name: Build container
+        run: docker build -t osint-radar:ci .
+      - name: Verify non-root runtime and local sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(docker run --rm --network none --entrypoint id osint-radar:ci -u)" = 10001
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          printf 'АВС/ DEF;От;До;Емкость;Оператор;Регион\n999;1000000;1000099;100;Synthetic;Test\n' > "$fixture/synthetic.csv"
+          python -m osint_radar --db "$fixture/registry.sqlite3" import-registry "$fixture/synthetic.csv"
+          chmod 755 "$fixture"
+          chmod 644 "$fixture/registry.sqlite3"
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp \
+            -v "$fixture:/app/data:ro" osint-radar:ci \
+            python -m osint_radar doctor --strict
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp \
+            osint-radar:ci python -m osint_radar sources
