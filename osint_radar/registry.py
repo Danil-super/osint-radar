@@ -12,6 +12,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 REGISTRY_URL = 'https://opendata.digital.gov.ru/registry/numeric/downloads'
+STANDARD_FAMILIES = frozenset('3489')
 
 @dataclass(frozen=True)
 class Range:
@@ -45,7 +46,8 @@ def digits(value: str, max_len: int, *, exact: bool = False) -> int:
     return int(value)
 
 
-def import_registry(db: Path, files: list[Path], published: str = '') -> int:
+def import_registry(db: Path, files: list[Path], published: str = '', *,
+                    require_standard_families: bool = False) -> int:
     """Rebuild an SQLite snapshot atomically. Reject malformed or empty files."""
     if not files:
         raise ValueError('Укажите хотя бы один CSV-файл')
@@ -56,6 +58,8 @@ def import_registry(db: Path, files: list[Path], published: str = '') -> int:
     with tempfile.NamedTemporaryFile(dir=db.parent, suffix='.sqlite3', delete=False) as t:
         temp = Path(t.name)
     total = 0
+    hashes: set[str] = set()
+    families: set[str] = set()
     try:
         with closing(sqlite3.connect(temp)) as con:
             con.executescript('''
@@ -67,15 +71,21 @@ def import_registry(db: Path, files: list[Path], published: str = '') -> int:
             ''')
             for path in files:
                 data = path.read_bytes()
+                digest = hashlib.sha256(data).hexdigest()
+                if digest in hashes:
+                    raise ValueError(f'{path.name}: повторная выгрузка с тем же SHA-256')
+                hashes.add(digest)
                 try:
                     decoded = data.decode('utf-8-sig')
                 except UnicodeDecodeError:
                     decoded = data.decode('cp1251')
-                reader = csv.reader(io.StringIO(decoded), delimiter=';')
+                reader = csv.reader(io.StringIO(decoded, newline=''), delimiter=';', strict=True)
                 header = next(reader, None)
                 if not header:
                     raise ValueError(f'{path.name}: отсутствует заголовок')
                 names = [field_name(x) for x in header]
+                if len(set(names)) != len(names):
+                    raise ValueError(f'{path.name}: неоднозначные повторяющиеся заголовки')
                 def col(*aliases: str, optional: bool = False) -> int | None:
                     for alias in aliases:
                         if alias in names:
@@ -89,8 +99,9 @@ def import_registry(db: Path, files: list[Path], published: str = '') -> int:
                 operator_idx = col('оператор', 'operator')
                 region_idx = col('регион', 'region')
                 gar_idx = col('территориягар', optional=True)
+                capacity_idx = col('емкость', 'capacity', optional=True)
                 source_id = con.execute('INSERT INTO sources(name,sha256,published,imported_utc) VALUES (?,?,?,?)',
-                    (path.name, hashlib.sha256(data).hexdigest(), published, datetime.now(timezone.utc).isoformat())).lastrowid
+                    (path.name, digest, published, datetime.now(timezone.utc).isoformat())).lastrowid
                 count = 0
                 for line, row in enumerate(reader, 2):
                     if not any(x.strip() for x in row):
@@ -102,6 +113,10 @@ def import_registry(db: Path, files: list[Path], published: str = '') -> int:
                         first, last = digits(row[first_idx], 7), digits(row[last_idx], 7)
                         if first > last:
                             raise ValueError('начало диапазона больше конца')
+                        if capacity_idx is not None and row[capacity_idx].strip():
+                            capacity = digits(row[capacity_idx], 8)
+                            if capacity != last - first + 1:
+                                raise ValueError('емкость не равна длине диапазона')
                         operator, region = clean(row[operator_idx]), clean(row[region_idx])
                         if region in ('', '-', '—') and gar_idx is not None:
                             region = clean(row[gar_idx])
@@ -110,10 +125,14 @@ def import_registry(db: Path, files: list[Path], published: str = '') -> int:
                     except ValueError as exc:
                         raise ValueError(f'{path.name}:{line}: {exc}') from None
                     con.execute('INSERT INTO ranges VALUES (?,?,?,?,?,?)', (code, first, last, operator, region, source_id))
+                    families.add(code[0])
                     count += 1
                 if not count:
                     raise ValueError(f'{path.name}: нет диапазонов')
                 total += count
+            missing = STANDARD_FAMILIES - families
+            if require_standard_families and missing:
+                raise ValueError('Отсутствуют группы кодов: ' + ', '.join(sorted(missing)))
             con.commit()
         temp.replace(db)
     finally:

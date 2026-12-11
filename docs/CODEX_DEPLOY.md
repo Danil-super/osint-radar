@@ -17,9 +17,10 @@
 
 Открыть https://opendata.digital.gov.ru/registry/numeric/downloads и проверить происхождение, формат, дату публикации и условия использования. Сохранить только официальные публичные диапазоны в data/. Не использовать базы абонентов. Если источник недоступен, отразить блокер, не заменять данные непроверенной выгрузкой.
 
-Импортировать все проверенные CSV одним вызовом import-registry (см. README). Дату указывать только если подтверждена источником.
+Сначала выполнить import-registry с --dry-run --require-standard-families для всех проверенных CSV (см. README). Изучить предупреждения о пересечениях, датах и повторяющихся интервалах. При подозрительных данных остановиться и сверить источник. Затем повторить импорт без --dry-run. Дату указывать только если подтверждена источником.
 
-    python -m osint_radar doctor --strict
+    python -m osint_radar audit-registry
+    python -m osint_radar doctor --strict --require-standard-families
 
 Проверить количество диапазонов по файлам, покрытие кодов, даты и SHA-256. Успешный doctor проверяет локальную готовность, а не полноту реестра или его юридическую достоверность.
 
@@ -35,7 +36,7 @@
 
     docker compose config --quiet
     docker compose build
-    docker compose run --rm bot python -m osint_radar doctor --strict
+    docker compose run --rm bot python -m osint_radar doctor --strict --require-standard-families
     docker compose up -d
     docker compose logs --tail=50 bot
 

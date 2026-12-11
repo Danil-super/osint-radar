@@ -1,5 +1,7 @@
 from __future__ import annotations
 import argparse
+import csv
+import sqlite3
 import logging
 import json
 import os
@@ -7,7 +9,8 @@ import sys
 from pathlib import Path
 from .core import InvalidNumber
 from .pipeline import analyze, render_text
-from .sources import catalog, doctor
+from .sources import catalog, doctor, registry_health
+from .quality import preview
 from .registry import import_registry
 
 
@@ -20,9 +23,13 @@ def main() -> int:
     sub.add_parser('sources', help='каталог источников в JSON')
     health = sub.add_parser('doctor', help='диагностика локальных источников без сетевых запросов')
     health.add_argument('--strict', action='store_true', help='код 2, если локальные источники не готовы')
+    health.add_argument('--require-standard-families', action='store_true', help='дополнительно потребовать группы 3xx, 4xx, 8xx и 9xx')
+    sub.add_parser('audit-registry', help='проверка целостности и покрытия локальной базы')
     loader = sub.add_parser('import-registry', help='импорт CSV; новая выборка заменяет предыдущую')
     loader.add_argument('files', nargs='+', type=Path)
     loader.add_argument('--published', default='', help='дата выгрузки ГГГГ-ММ-ДД, если известна')
+    loader.add_argument('--dry-run', action='store_true', help='проверить импорт без изменения рабочей базы')
+    loader.add_argument('--require-standard-families', action='store_true', help='отклонить импорт без всех четырех групп кодов')
     sub.add_parser('bot', help='запуск Telegram-бота')
     args = parser.parse_args()
     if args.command == 'check':
@@ -42,10 +49,21 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if args.strict and not result['ready']:
             return 2
+        if args.require_standard_families and not result['sources']['numbering_registry'].get('quality', {}).get('standard_families_present', False):
+            return 2
+    elif args.command == 'audit-registry':
+        result = registry_health(args.db)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result['status'] == 'ok' else 2
     elif args.command == 'import-registry':
         try:
-            total = import_registry(args.db, args.files, args.published)
-        except (OSError, ValueError) as exc:
+            if args.dry_run:
+                result = preview(args.files, args.published, require_standard_families=args.require_standard_families)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0
+            total = import_registry(args.db, args.files, args.published,
+                                    require_standard_families=args.require_standard_families)
+        except (OSError, ValueError, csv.Error, sqlite3.Error) as exc:
             print(f'Импорт не выполнен: {exc}', file=sys.stderr)
             return 2
         print(f'Импортировано диапазонов: {total}')

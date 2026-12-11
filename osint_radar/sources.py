@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from .registry import REGISTRY_URL
+from .quality import range_quality
 
 LIB_URL = 'https://github.com/daviddrysdale/python-phonenumbers'
 BDPN_URL = 'https://nic-t.ru/bdpn/bdpn-proverka-nomera/'
@@ -67,7 +68,18 @@ def registry_health(db: Path) -> dict:
                 raise sqlite3.DatabaseError('empty or inconsistent snapshot')
             if any(not f['range_count'] for f in files):
                 raise sqlite3.DatabaseError('empty source')
-            return {'status': 'ok', 'range_count': count, 'files': files, 'code_families': families}
+            quality = range_quality(con)
+            warnings = []
+            if not quality['standard_families_present']:
+                warnings.append('Отсутствуют стандартные группы кодов: ' + ', '.join(quality['missing_standard_families']))
+            if quality['overlapping_rows']:
+                warnings.append('Обнаружены пересечения диапазонов; необходима сверка с источником.')
+            if quality['duplicate_interval_rows']:
+                warnings.append('Обнаружены повторяющиеся интервалы; они не увеличивают покрытие.')
+            if any(not item['published'] for item in files):
+                warnings.append('Дата публикации одной или нескольких выгрузок неизвестна.')
+            return {'status': 'ok', 'range_count': count, 'files': files, 'code_families': families,
+                    'quality': quality, 'warnings': warnings}
     except (sqlite3.Error, OSError):
         return {'status': 'error', 'range_count': 0, 'files': [], 'code_families': {}}
 
