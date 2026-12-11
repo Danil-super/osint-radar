@@ -1,0 +1,16 @@
+services:
+  bot:
+    build: .
+    env_file: .env
+    environment:
+      REGISTRY_DB: /app/data/registry.sqlite3
+    volumes:
+      - ./data:/app/data:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "on-failure:3"

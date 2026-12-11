@@ -1,0 +1,2 @@
+# Optional local metadata; installed in the standard Docker image.
+phonenumbers>=8.13,<10
