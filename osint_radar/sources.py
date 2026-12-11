@@ -9,6 +9,7 @@ from typing import Literal
 
 from .registry import REGISTRY_URL
 from .quality import range_quality
+from .freshness import publication_age, STALE_AFTER_DAYS
 
 LIB_URL = 'https://github.com/daviddrysdale/python-phonenumbers'
 BDPN_URL = 'https://nic-t.ru/bdpn/bdpn-proverka-nomera/'
@@ -76,10 +77,17 @@ def registry_health(db: Path) -> dict:
                 warnings.append('Обнаружены пересечения диапазонов; необходима сверка с источником.')
             if quality['duplicate_interval_rows']:
                 warnings.append('Обнаружены повторяющиеся интервалы; они не увеличивают покрытие.')
-            if any(not item['published'] for item in files):
+            freshness = [{'name': item['name'], 'published': item['published'],
+                          **publication_age(item['published'])} for item in files]
+            states = {item['status'] for item in freshness}
+            if 'unknown' in states:
                 warnings.append('Дата публикации одной или нескольких выгрузок неизвестна.')
+            if 'stale' in states:
+                warnings.append(f'Выгрузка старше {STALE_AFTER_DAYS} дней; проверьте наличие обновления.')
+            if 'future' in states or 'invalid' in states:
+                warnings.append('Обнаружена некорректная или будущая дата публикации.')
             return {'status': 'ok', 'range_count': count, 'files': files, 'code_families': families,
-                    'quality': quality, 'warnings': warnings}
+                    'quality': quality, 'freshness': freshness, 'warnings': warnings}
     except (sqlite3.Error, OSError):
         return {'status': 'error', 'range_count': 0, 'files': [], 'code_families': {}}
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping
-from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import __version__
@@ -35,17 +34,10 @@ def preflight(db: Path, env: Mapping[str, str] | None = None) -> dict:
         blockers.append('Нужны группы диапазонов 3xx, 4xx, 8xx и 9xx.')
     if quality.get('overlapping_rows'):
         warnings.append('До пилота оператор должен сверить пересекающиеся диапазоны.')
-    today = datetime.now(timezone.utc).date()
-    for entry in snapshot.get('files', []):
-        if not entry.get('published'):
-            continue
-        try:
-            published = date.fromisoformat(entry['published'])
-            if published > today:
-                blockers.append('Дата публикации выгрузки находится в будущем.')
-            elif (today - published).days > 90:
-                warnings.append('Выгрузка старше 90 дней; проверьте наличие обновления.')
-        except (ValueError, TypeError):
+    for entry in snapshot.get('freshness', []):
+        if entry['status'] == 'future':
+            blockers.append('Дата публикации выгрузки находится в будущем.')
+        elif entry['status'] == 'invalid':
             blockers.append('Некорректная дата публикации выгрузки.')
     if token_status != 'valid_format':
         blockers.append('BOT_TOKEN отсутствует или имеет неверный формат.')

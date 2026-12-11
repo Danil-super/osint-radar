@@ -9,3 +9,5 @@ __pycache__/
 data/*
 !data/README.md
 .pytest_cache/
+
+*.maintenance.lock

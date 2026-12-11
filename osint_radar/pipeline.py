@@ -8,6 +8,7 @@ from typing import Callable
 
 from . import core, registry
 from .sources import BY_ID, Status
+from .freshness import publication_age, STALE_AFTER_DAYS
 
 @dataclass(frozen=True)
 class Fact:
@@ -82,7 +83,15 @@ def registry_provider(number: str, db: Path) -> SourceResult:
             fact(f'region_{i}', 'Регион выделения диапазона', item.region),
             fact(f'file_{i}', 'Файл реестра', item.source, 100),
             fact(f'published_{i}', 'Дата выгрузки', item.published or 'не указана', 30),
+            fact(f'sha256_{i}', 'SHA-256 файла источника', item.sha256, 64),
         ))
+    states = {publication_age(item.published)['status'] for item in found.ranges}
+    if 'unknown' in states:
+        notes.append('Дата публикации части сведений неизвестна.')
+    if 'stale' in states:
+        notes.append(f'Часть сведений старше {STALE_AFTER_DAYS} дней; требуется сверка актуальности.')
+    if 'future' in states or 'invalid' in states:
+        notes.append('Дата публикации части сведений некорректна.')
     if found.more:
         notes.append('Показаны только первые 3 совпадения.')
     return SourceResult('numbering_registry', 'ok', tuple(facts), tuple(notes))

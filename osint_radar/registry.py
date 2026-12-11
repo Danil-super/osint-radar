@@ -23,6 +23,8 @@ class Range:
     region: str
     source: str
     published: str
+    sha256: str = ''
+    imported_utc: str = ''
 
 @dataclass(frozen=True)
 class Lookup:
@@ -147,10 +149,10 @@ def lookup(db: Path, national: str) -> Lookup:
         return Lookup('not_loaded')
     try:
         with closing(sqlite3.connect(db.resolve().as_uri() + '?mode=ro', uri=True)) as con:
-            rows = con.execute('''SELECT DISTINCT r.code,r.first,r.last,r.operator,r.region,s.name,s.published
+            rows = con.execute('''SELECT DISTINCT r.code,r.first,r.last,r.operator,r.region,s.name,s.published,s.sha256,s.imported_utc
                 FROM ranges r JOIN sources s ON r.source_id=s.id
                 WHERE r.code=? AND r.first<=? AND r.last>=?
-                ORDER BY r.first,r.last,r.operator,r.region,s.name LIMIT 4''',
+                ORDER BY r.first,r.last,r.operator,r.region,s.name,s.sha256 LIMIT 4''',
                 (national[:3], int(national[3:]), int(national[3:]))).fetchall()
     except sqlite3.Error:
         return Lookup('error')
