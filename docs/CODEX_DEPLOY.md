@@ -11,6 +11,7 @@
 
     python -m unittest discover -s tests -v
     python -m osint_radar sources
+    python -m osint_radar demo --json
     python -m osint_radar doctor
 
 ## 2. Загрузить официальные диапазоны
@@ -37,10 +38,11 @@
     docker compose config --quiet
     docker compose build
     docker compose run --rm bot python -m osint_radar doctor --strict --require-standard-families
+    docker compose run --rm bot python -m osint_radar preflight
     docker compose up -d
     docker compose logs --tail=50 bot
 
-Проверить /start, /sources, локальный тестовый номер из синтетических примеров, маскирование номера, ограничение частоты и отсутствие ответа неразрешенному чату. Проверять только собственные/согласованные данные. Не логировать входные сообщения. Проверить перезапуск, не включать публичный доступ до проверки владельцем.
+Перед запуском устранить блокеры preflight и проверить предупреждения, не публикуя значения переменных. Проверить /start, /check, /sources, /status, /safety, /privacy и /help; формат отчета, маскирование, ограничение частоты, игнорирование пересланных сообщений и отсутствие ответа неразрешенному чату. Проверять только собственные/согласованные данные. Не логировать входные сообщения. Проверить перезапуск, не включать публичный доступ до проверки владельцем.
 
 ## 5. Отчет владельцу
 

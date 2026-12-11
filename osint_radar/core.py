@@ -36,6 +36,7 @@ class Metadata:
     kind: str = ''
     original_carrier: str = ''
     region_description: str = ''
+    possible: bool | None = None
 
 
 def library_metadata(number: str) -> Metadata:
@@ -45,6 +46,7 @@ def library_metadata(number: str) -> Metadata:
     except ImportError:
         return Metadata(False)
     parsed = pn.parse(number, None)
+    possible = pn.is_possible_number(parsed)
     valid = pn.is_valid_number(parsed)
     types = {
         pn.PhoneNumberType.FIXED_LINE: 'Стационарный', pn.PhoneNumberType.MOBILE: 'Мобильный',
@@ -55,11 +57,11 @@ def library_metadata(number: str) -> Metadata:
         pn.PhoneNumberType.UAN: 'Универсальный номер', pn.PhoneNumberType.VOICEMAIL: 'Голосовая почта',
     }
     if not valid:
-        return Metadata(True, pn.__version__, False)
+        return Metadata(True, pn.__version__, False, possible=possible)
     return Metadata(True, pn.__version__, True, pn.region_code_for_number(parsed) or '',
                     types.get(pn.number_type(parsed), 'Не определен'),
                     carrier.name_for_number(parsed, 'ru') or '',
-                    geocoder.description_for_number(parsed, 'ru') or '')
+                    geocoder.description_for_number(parsed, 'ru') or '', possible=possible)
 
 
 def make_report(raw: str, db: Path) -> str:

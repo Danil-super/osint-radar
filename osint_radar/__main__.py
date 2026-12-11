@@ -30,6 +30,9 @@ def main() -> int:
     loader.add_argument('--published', default='', help='дата выгрузки ГГГГ-ММ-ДД, если известна')
     loader.add_argument('--dry-run', action='store_true', help='проверить импорт без изменения рабочей базы')
     loader.add_argument('--require-standard-families', action='store_true', help='отклонить импорт без всех четырех групп кодов')
+    sub.add_parser('preflight', help='проверка готовности конфигурации к закрытому пилоту без сети')
+    demo = sub.add_parser('demo', help='автономный демонстрационный отчет на синтетической базе')
+    demo.add_argument('--json', action='store_true', help='JSON демонстрационного отчета')
     sub.add_parser('bot', help='запуск Telegram-бота')
     args = parser.parse_args()
     if args.command == 'check':
@@ -67,6 +70,19 @@ def main() -> int:
             print(f'Импорт не выполнен: {exc}', file=sys.stderr)
             return 2
         print(f'Импортировано диапазонов: {total}')
+    elif args.command == 'preflight':
+        from .readiness import preflight
+        result = preflight(args.db)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result['ready_for_pilot_configuration'] else 2
+    elif args.command == 'demo':
+        from .demo import demo_report
+        report = demo_report()
+        if args.json:
+            print(json.dumps({'demo': True, 'synthetic_registry': True, 'report': report.to_dict()}, ensure_ascii=False, indent=2))
+        else:
+            print('ДЕМОНСТРАЦИЯ — синтетическая база; не фактические данные оператора.\n')
+            print(render_text(report))
     elif args.command == 'bot':
         from .bot import run
         logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')

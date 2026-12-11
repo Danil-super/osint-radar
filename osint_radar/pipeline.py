@@ -56,6 +56,8 @@ def library_provider(number: str, db: Path) -> SourceResult:
         fact('type', 'Тип связи', meta.kind),
         fact('region_description', 'Описание номерного диапазона', meta.region_description),
     )
+    if meta.possible is not None:
+        facts += (fact('possible', 'Допустимая длина по метаданным', 'да' if meta.possible else 'нет'),)
     if meta.original_carrier:
         facts += (fact('original_carrier', 'Оператор по метаданным библиотеки', meta.original_carrier),)
     return SourceResult('phonenumbers', 'ok' if meta.valid else 'invalid', facts)
@@ -116,6 +118,7 @@ def analyze(raw: str, db: Path) -> Report:
         'Данные описывают диапазоны нумерации, а не владельца или местоположение телефона.',
         'Соответствие формату не подтверждает активность номера или принадлежность абоненту.',
         'После переноса номера оператор может отличаться.',
+        'Репутация номера, подмена номера вызывающего абонента и мошенничество не проверены.',
     ]
     lib, ranges, _ = results
     code = next((f.value for f in lib.facts if f.key == 'region_code'), '')
@@ -138,6 +141,10 @@ def render_text(report: Report) -> str:
              f'Время проверки (UTC): {report.checked_utc}', '',
              'Код зоны нумерации: +7 (Россия и Казахстан)',
              'Формат: соответствует поддерживаемому шаблону +7 и 10 цифр.']
+    available = sum(result.status in ('ok', 'invalid', 'not_found') for result in report.results)
+    successful = sum(result.status == 'ok' for result in report.results)
+    lines.extend((f'Источников с завершенной проверкой: {available}/{len(report.results)}',
+                  f'Источников со сведениями: {successful}/{len(report.results)}'))
     for i, result in enumerate(report.results, 1):
         source = BY_ID[result.source_id]
         lines.extend(('', f'{i}. {source.name}: {STATUS_LABELS[result.status]}'))
